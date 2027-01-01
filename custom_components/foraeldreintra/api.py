@@ -4,7 +4,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin, urlparse
 
 from aiohttp import ClientError, ClientSession
 from bs4 import BeautifulSoup
@@ -66,7 +66,16 @@ class ForaldreIntraClient:
         self._username = username
         self._password = password
         self._base_url = school_url.rstrip("/")
-        self._login_url = f"{self._base_url}/Account/IdpLogin"
+        host = urlparse(self._base_url).hostname
+        self._partner_sp = (
+            quote(f"urn:itslearning:nsi:saml:2.0:{host}", safe="") if host else None
+        )
+        if self._partner_sp:
+            self._login_url = (
+                f"{self._base_url}/Account/IdpLogin?partnerSp={self._partner_sp}"
+            )
+        else:
+            self._login_url = f"{self._base_url}/Account/IdpLogin"
         self._headers = {
             "User-Agent": "Mozilla/5.0 (Home Assistant ForaldreIntra)",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -97,9 +106,20 @@ class ForaldreIntraClient:
             self._home_url = login_page_url
             return
 
+        _LOGGER.debug(
+            "Login GET base_url landede på %s (status=%s)",
+            login_page_url,
+            resp.status,
+        )
+
         soup = BeautifulSoup(text, "html.parser")
         token_input = soup.find("input", {"name": "__RequestVerificationToken"})
         if not token_input:
+            _LOGGER.debug(
+                "Ingen __RequestVerificationToken på %s; falder tilbage til %s",
+                login_page_url,
+                self._login_url,
+            )
             async with self._session.get(
                 self._login_url,
                 headers=self._headers,
@@ -124,6 +144,20 @@ class ForaldreIntraClient:
             urljoin(login_page_url, raw_login_action)
             if raw_login_action
             else login_page_url
+        )
+        if (
+            self._partner_sp
+            and "/account/idplogin" in post_url.lower()
+            and "partnersp=" not in post_url.lower()
+        ):
+            sep = "&" if "?" in post_url else "?"
+            post_url = f"{post_url}{sep}partnerSp={self._partner_sp}"
+
+        _LOGGER.debug(
+            "Login POST til %s (login_page_url=%s, raw_action=%s)",
+            post_url,
+            login_page_url,
+            raw_login_action,
         )
 
         payload = {

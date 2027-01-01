@@ -116,3 +116,27 @@ class TestLoginFlow:
 
         assert session.calls == [("GET", BASE, None)]
         assert client._home_url == PARENT_URL
+
+    def test_fallback_and_bare_action_still_include_partner_sp(self):
+        bare_form_html = (
+            '<form action="/Account/IdpLogin" method="post">'
+            '<input name="__RequestVerificationToken" type="hidden" value="tok123" />'
+            "</form>"
+        )
+        session = _FakeSession(
+            get_responses=[
+                _FakeResp(BASE, "<html>no token here</html>"),
+                _FakeResp(LOGIN_URL_WITH_SP, bare_form_html),
+            ],
+            post_responses=[
+                _FakeResp("https://idp.m.skoleintra.dk/sso/post", SAML_FORM_HTML),
+                _FakeResp(PARENT_URL, "<html>parent</html>"),
+            ],
+        )
+        client = ForaldreIntraClient(session=session, username="u", password="p", school_url=BASE)
+        asyncio.run(client.login())
+
+        assert session.calls[0] == ("GET", BASE, None)
+        assert session.calls[1] == ("GET", LOGIN_URL_WITH_SP, None)
+        assert session.calls[2][0] == "POST"
+        assert session.calls[2][1] == LOGIN_URL_WITH_SP
