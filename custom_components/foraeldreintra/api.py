@@ -4,6 +4,7 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urljoin
 
 from aiohttp import ClientError, ClientSession
 from bs4 import BeautifulSoup
@@ -76,22 +77,54 @@ class ForaldreIntraClient:
 
     async def login(self) -> None:
         """Login og cache den første parent-side vi lander på."""
+        self._home_html = None
+        self._home_url = None
+
+        # Start fra base_url så SAML SSO-flowet (idp -> /Account/IdpLogin?partnerSp=...)
+        # initialiseres med korrekte cookies og partnerSp-parameter.
         async with self._session.get(
-            self._login_url,
+            self._base_url,
             headers=self._headers,
             allow_redirects=True,
         ) as resp:
             text = await resp.text()
+            login_page_url = str(resp.url)
             if resp.status >= 400:
                 raise ForaldreIntraAuthError(f"Login-side fejlede: HTTP {resp.status}")
 
+        if "/parent/" in login_page_url:
+            self._home_html = text
+            self._home_url = login_page_url
+            return
+
         soup = BeautifulSoup(text, "html.parser")
         token_input = soup.find("input", {"name": "__RequestVerificationToken"})
+        if not token_input:
+            async with self._session.get(
+                self._login_url,
+                headers=self._headers,
+                allow_redirects=True,
+            ) as resp:
+                text = await resp.text()
+                login_page_url = str(resp.url)
+                if resp.status >= 400:
+                    raise ForaldreIntraAuthError(f"Login-side fejlede: HTTP {resp.status}")
+            soup = BeautifulSoup(text, "html.parser")
+            token_input = soup.find("input", {"name": "__RequestVerificationToken"})
+
         token = token_input.get("value") if token_input else None
         if not token:
             raise ForaldreIntraAuthError(
                 "Kunne ikke finde __RequestVerificationToken på login-siden"
             )
+
+        login_form = token_input.find_parent("form") or soup.find("form")
+        raw_login_action = login_form.get("action") if login_form else None
+        post_url = (
+            urljoin(login_page_url, raw_login_action)
+            if raw_login_action
+            else login_page_url
+        )
 
         payload = {
             "__RequestVerificationToken": token,
@@ -101,23 +134,44 @@ class ForaldreIntraClient:
         }
 
         async with self._session.post(
-            self._login_url,
+            post_url,
             data=payload,
             headers=self._headers,
             allow_redirects=True,
         ) as resp:
             text2 = await resp.text()
+            post_resp_url = str(resp.url)
             if resp.status >= 400:
                 raise ForaldreIntraAuthError(f"Login POST fejlede: HTTP {resp.status}")
+
+        if "/parent/" in post_resp_url:
+            self._home_html = text2
+            self._home_url = post_resp_url
+            return
 
         soup2 = BeautifulSoup(text2, "html.parser")
         saml_form = soup2.find("form")
         if not saml_form:
             raise ForaldreIntraAuthError("Ingen SAML form fundet efter login POST")
 
-        action_url = saml_form.get("action")
-        if not action_url:
+        raw_action = saml_form.get("action")
+        if not raw_action:
             raise ForaldreIntraAuthError("SAML form mangler action")
+
+        action_url = urljoin(post_resp_url, raw_action)
+        if "/sso/idperror" in action_url.lower():
+            _LOGGER.debug(
+                "Modtog IdP-fejlform efter login POST (url=%s, action=%s)",
+                post_resp_url,
+                action_url,
+            )
+            raise ForaldreIntraAuthError(
+                f"IdP-fejl ved login efter POST til {post_url} (action: {raw_action})"
+            )
+        if "/account/idplogin" in action_url.lower():
+            raise ForaldreIntraAuthError(
+                "Login afvist (tjek brugernavn og adgangskode)"
+            )
 
         form_data: dict[str, str] = {}
         for input_tag in saml_form.find_all("input"):
