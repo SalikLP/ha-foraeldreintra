@@ -8,6 +8,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 from aiohttp import ClientError, ClientSession
 from bs4 import BeautifulSoup
+from yarl import URL
 
 from .api_parser import (
     _clean_child_name,
@@ -84,22 +85,67 @@ class ForaldreIntraClient:
         self._home_html: str | None = None
         self._home_url: str | None = None
 
+    async def _request_follow_redirects(
+        self,
+        method: str,
+        url: str,
+        *,
+        data: dict[str, str] | None = None,
+        max_redirects: int = 10,
+    ) -> tuple[int, str, str]:
+        """Udfør HTTP-kald og følg redirects uden at ændre percent-encoding (SAML-signaturer)."""
+        current_method = method.upper()
+        current_url = url
+        current_data = data
+
+        for _ in range(max_redirects + 1):
+            try:
+                req_url: Any = URL(current_url, encoded=True)
+            except ValueError:
+                req_url = current_url
+
+            if current_method == "POST":
+                ctx = self._session.post(
+                    req_url,
+                    data=current_data,
+                    headers=self._headers,
+                    allow_redirects=False,
+                )
+            else:
+                ctx = self._session.get(
+                    req_url,
+                    headers=self._headers,
+                    allow_redirects=False,
+                )
+
+            async with ctx as resp:
+                status = resp.status
+                location = resp.headers.get("Location")
+                if status in (301, 302, 303, 307, 308) and location:
+                    current_url = urljoin(current_url, location)
+                    if status in (301, 302, 303) and current_method == "POST":
+                        current_method = "GET"
+                        current_data = None
+                    continue
+
+                text = await resp.text()
+                final_url = current_url if location is None else str(resp.url)
+                return status, final_url, text
+
+        raise ForaldreIntraAuthError(f"For mange redirects ved login: {current_url}")
+
     async def login(self) -> None:
         """Login og cache den første parent-side vi lander på."""
         self._home_html = None
         self._home_url = None
 
         # Start fra base_url så SAML SSO-flowet (idp -> /Account/IdpLogin?partnerSp=...)
-        # initialiseres med korrekte cookies og partnerSp-parameter.
-        async with self._session.get(
-            self._base_url,
-            headers=self._headers,
-            allow_redirects=True,
-        ) as resp:
-            text = await resp.text()
-            login_page_url = str(resp.url)
-            if resp.status >= 400:
-                raise ForaldreIntraAuthError(f"Login-side fejlede: HTTP {resp.status}")
+        # initialiseres med korrekte cookies og rå SAML-signatur i redirect-URL'er.
+        status, login_page_url, text = await self._request_follow_redirects(
+            "GET", self._base_url
+        )
+        if status >= 400:
+            raise ForaldreIntraAuthError(f"Login-side fejlede: HTTP {status}")
 
         if "/parent/" in login_page_url:
             self._home_html = text
@@ -109,7 +155,7 @@ class ForaldreIntraClient:
         _LOGGER.debug(
             "Login GET base_url landede på %s (status=%s)",
             login_page_url,
-            resp.status,
+            status,
         )
 
         soup = BeautifulSoup(text, "html.parser")
@@ -120,15 +166,11 @@ class ForaldreIntraClient:
                 login_page_url,
                 self._login_url,
             )
-            async with self._session.get(
-                self._login_url,
-                headers=self._headers,
-                allow_redirects=True,
-            ) as resp:
-                text = await resp.text()
-                login_page_url = str(resp.url)
-                if resp.status >= 400:
-                    raise ForaldreIntraAuthError(f"Login-side fejlede: HTTP {resp.status}")
+            status, login_page_url, text = await self._request_follow_redirects(
+                "GET", self._login_url
+            )
+            if status >= 400:
+                raise ForaldreIntraAuthError(f"Login-side fejlede: HTTP {status}")
             soup = BeautifulSoup(text, "html.parser")
             token_input = soup.find("input", {"name": "__RequestVerificationToken"})
 
@@ -167,16 +209,11 @@ class ForaldreIntraClient:
             "Password": self._password,
         }
 
-        async with self._session.post(
-            post_url,
-            data=payload,
-            headers=self._headers,
-            allow_redirects=True,
-        ) as resp:
-            text2 = await resp.text()
-            post_resp_url = str(resp.url)
-            if resp.status >= 400:
-                raise ForaldreIntraAuthError(f"Login POST fejlede: HTTP {resp.status}")
+        status, post_resp_url, text2 = await self._request_follow_redirects(
+            "POST", post_url, data=payload
+        )
+        if status >= 400:
+            raise ForaldreIntraAuthError(f"Login POST fejlede: HTTP {status}")
 
         if "/parent/" in post_resp_url:
             self._home_html = text2
@@ -214,25 +251,19 @@ class ForaldreIntraClient:
             if name:
                 form_data[name] = value
 
-        async with self._session.post(
-            action_url,
-            data=form_data,
-            headers=self._headers,
-            allow_redirects=True,
-        ) as resp:
-            final_text = await resp.text()
-            final_url = str(resp.url)
+        status, final_url, final_text = await self._request_follow_redirects(
+            "POST", action_url, data=form_data
+        )
+        if status >= 400:
+            raise ForaldreIntraAuthError(f"SAML POST fejlede: HTTP {status}")
 
-            if resp.status >= 400:
-                raise ForaldreIntraAuthError(f"SAML POST fejlede: HTTP {resp.status}")
+        if "/parent/" not in final_url:
+            raise ForaldreIntraAuthError(
+                f"Landede ikke på parent-side efter SAML. URL: {final_url}"
+            )
 
-            if "/parent/" not in final_url:
-                raise ForaldreIntraAuthError(
-                    f"Landede ikke på parent-side efter SAML. URL: {final_url}"
-                )
-
-            self._home_html = final_text
-            self._home_url = final_url
+        self._home_html = final_text
+        self._home_url = final_url
 
     async def get_children(self) -> list[Child]:
         """Find børn ud fra URL og menu."""
@@ -419,15 +450,12 @@ class ForaldreIntraClient:
         if self._home_html and self._home_url:
             return self._home_html, self._home_url
 
-        async with self._session.get(
-            self._base_url,
-            headers=self._headers,
-            allow_redirects=True,
-        ) as resp:
-            text = await resp.text()
-            if resp.status >= 400:
-                raise ForaldreIntraError(f"Kunne ikke hente base url: HTTP {resp.status}")
-            return text, str(resp.url)
+        status, final_url, text = await self._request_follow_redirects(
+            "GET", self._base_url
+        )
+        if status >= 400:
+            raise ForaldreIntraError(f"Kunne ikke hente base url: HTTP {status}")
+        return text, final_url
 
     async def _get_text(self, url: str) -> str:
         async with self._session.get(
