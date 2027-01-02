@@ -1,4 +1,4 @@
-const FORAELDREINTRA_SCHEDULE_CARD_VERSION = "2.0.0";
+const FORAELDREINTRA_SCHEDULE_CARD_VERSION = "2.1.0";
 
 const DEFAULT_OVERLAP_FILTERS = ["PÆD", "PA+D", "RESS", "RESSOURCE", "STØT", "STOT"];
 const DAY_NAMES_SHORT = ["Man", "Tir", "Ons", "Tor", "Fre"];
@@ -153,7 +153,7 @@ function formatUpdated(isoStr) {
 function svgIcon(key, size = 20) {
   if (!key || key === "none") return "";
   const path = ICONS[key] || ICONS.book;
-  return `<span class="ico" style="width:${size}px;height:${size}px;"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+  return `<span class="ico" style="width:${size}px;height:${size}px;"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
 }
 
 function buildSubjectRegistry(config) {
@@ -614,14 +614,14 @@ const CARD_STYLES = `
           flex-direction: column;
           width: 100%;
           height: 100%;
-          padding: 18px 22px 18px 22px;
-          gap: 14px;
+          padding: 16px 20px;
+          gap: 12px;
           color: #000000;
         }
         .bento-top {
           display: grid;
           grid-template-columns: 1.05fr 1.25fr 1.2fr;
-          gap: 14px;
+          gap: 12px;
         }
         .bento-top.no-pack {
           grid-template-columns: 1fr 1.4fr;
@@ -630,17 +630,17 @@ const CARD_STYLES = `
           background: #ffffff;
           border: 2.5px solid #000000;
           border-radius: 14px;
-          padding: 14px 18px;
+          padding: 12px 16px;
           display: flex;
           flex-direction: column;
           justify-content: space-between;
           min-width: 0;
         }
         .bento-kicker {
-          font-size: 13px;
+          font-size: calc(16px * var(--fi-scale, 1));
           font-weight: 800;
           text-transform: uppercase;
-          letter-spacing: 0.12em;
+          letter-spacing: 0.1em;
           color: #444444;
           margin-bottom: 6px;
         }
@@ -651,7 +651,7 @@ const CARD_STYLES = `
           gap: 10px;
         }
         .bento-id-name {
-          font-size: 42px;
+          font-size: calc(52px * var(--fi-scale, 1));
           font-weight: 900;
           line-height: 1;
           letter-spacing: -0.03em;
@@ -660,17 +660,17 @@ const CARD_STYLES = `
           text-overflow: ellipsis;
         }
         .bento-id-class {
-          font-size: 20px;
+          font-size: calc(26px * var(--fi-scale, 1));
           font-weight: 900;
           background: #000000;
           color: #ffffff;
-          padding: 4px 12px;
+          padding: 4px 14px;
           border-radius: 8px;
           flex-shrink: 0;
         }
         .bento-id-meta {
           margin-top: 8px;
-          font-size: 15px;
+          font-size: calc(19px * var(--fi-scale, 1));
           font-weight: 700;
           color: #333333;
           display: flex;
@@ -696,14 +696,14 @@ const CARD_STYLES = `
           color: #ffffff;
         }
         .bento-end-day {
-          font-size: 13px;
+          font-size: calc(16px * var(--fi-scale, 1));
           font-weight: 800;
           text-transform: uppercase;
-          letter-spacing: 0.05em;
-          opacity: 0.75;
+          letter-spacing: 0.04em;
+          opacity: 0.78;
         }
         .bento-end-val {
-          font-size: 20px;
+          font-size: calc(25px * var(--fi-scale, 1));
           font-weight: 900;
           font-variant-numeric: tabular-nums;
           margin-top: 2px;
@@ -718,11 +718,11 @@ const CARD_STYLES = `
         .bento-pack-chip {
           display: inline-flex;
           align-items: center;
-          gap: 7px;
+          gap: 8px;
           border: 2px solid #000000;
           border-radius: 9999px;
-          padding: 5px 12px;
-          font-size: 16px;
+          padding: 6px 14px;
+          font-size: calc(21px * var(--fi-scale, 1));
           font-weight: 800;
           background: #f4f4f4;
           color: #000000;
@@ -739,17 +739,17 @@ const CARD_STYLES = `
         }
         .bento-grid-head {
           display: grid;
-          grid-template-columns: 112px repeat(5, 1fr);
+          grid-template-columns: 128px repeat(5, 1fr);
           border-bottom: 2.5px solid #000000;
           background: #f4f4f4;
         }
         .bento-gh-cell {
-          padding: 10px 12px;
+          padding: 11px 14px;
           border-right: 1.5px solid #cccccc;
           display: flex;
           align-items: baseline;
           justify-content: space-between;
-          font-size: 22px;
+          font-size: calc(28px * var(--fi-scale, 1));
           font-weight: 900;
         }
         .bento-gh-cell:last-child { border-right: none; }
@@ -757,11 +757,17 @@ const CARD_STYLES = `
           background: #000000;
           color: #ffffff;
         }
+        .bento-gh-corner {
+          justify-content: center;
+          align-items: center;
+          font-size: calc(18px * var(--fi-scale, 1));
+          color: #555555;
+        }
         .bento-grid-body {
           flex: 1;
           min-height: 0;
           display: grid;
-          grid-template-columns: 112px repeat(5, 1fr);
+          grid-template-columns: 128px repeat(5, 1fr);
         }
         .bento-period-col {
           display: grid;
@@ -778,13 +784,13 @@ const CARD_STYLES = `
         }
         .bento-period-label:last-child { border-bottom: none; }
         .bento-p-num {
-          font-size: 13px;
+          font-size: calc(16px * var(--fi-scale, 1));
           font-weight: 800;
-          color: #666666;
+          color: #555555;
           text-transform: uppercase;
         }
         .bento-p-time {
-          font-size: 18px;
+          font-size: calc(24px * var(--fi-scale, 1));
           font-weight: 900;
           font-variant-numeric: tabular-nums;
         }
@@ -797,9 +803,9 @@ const CARD_STYLES = `
         }
         .bento-day-col-wrap:last-child { border-right: none; }
         .bento-allday-strip {
-          padding: 5px 8px;
+          padding: 6px 10px;
           border-bottom: 1.5px solid #000000;
-          font-size: 14px;
+          font-size: calc(18px * var(--fi-scale, 1));
           font-weight: 800;
           white-space: nowrap;
           overflow: hidden;
@@ -809,14 +815,14 @@ const CARD_STYLES = `
           flex: 1;
           min-height: 0;
           display: grid;
-          padding: 8px;
-          gap: 8px;
+          padding: 7px;
+          gap: 7px;
           position: relative;
         }
         .bento-slot-card {
           border: 2px solid #000000;
           border-radius: 10px;
-          padding: 9px 12px;
+          padding: 10px 13px;
           background: #ffffff;
           color: #000000;
           display: flex;
@@ -841,17 +847,17 @@ const CARD_STYLES = `
           gap: 6px;
         }
         .bento-slot-time {
-          font-size: 14px;
+          font-size: calc(19px * var(--fi-scale, 1));
           font-weight: 700;
           font-variant-numeric: tabular-nums;
-          opacity: 0.85;
+          opacity: 0.88;
           white-space: nowrap;
         }
         .bento-slot-room {
-          font-size: 13px;
+          font-size: calc(17px * var(--fi-scale, 1));
           font-weight: 800;
-          padding: 2px 7px;
-          border-radius: 5px;
+          padding: 2px 8px;
+          border-radius: 6px;
           border: 1.5px solid currentColor;
           white-space: nowrap;
           overflow: hidden;
@@ -861,10 +867,11 @@ const CARD_STYLES = `
         .bento-slot-main {
           display: flex;
           align-items: center;
-          gap: 9px;
-          font-size: 22px;
+          gap: 10px;
+          font-size: calc(26px * var(--fi-scale, 1));
           font-weight: 900;
           line-height: 1.1;
+          letter-spacing: -0.02em;
           min-width: 0;
         }
         .bento-slot-main span:last-child {
@@ -873,9 +880,9 @@ const CARD_STYLES = `
           text-overflow: ellipsis;
         }
         .bento-slot-sub {
-          font-size: 13px;
+          font-size: calc(17px * var(--fi-scale, 1));
           font-weight: 800;
-          padding: 3px 7px;
+          padding: 3px 8px;
           border-radius: 5px;
           background: #e5e5e5;
           color: #000000;
@@ -891,19 +898,19 @@ const CARD_STYLES = `
         .bento-split-wrap {
           display: flex;
           flex-direction: column;
-          gap: 5px;
+          gap: 6px;
           border: 2.5px solid #000000;
           border-radius: 10px;
-          padding: 7px 9px;
+          padding: 8px 10px;
           background: #f2f2f2;
           justify-content: center;
           overflow: hidden;
         }
         .bento-split-head {
-          font-size: 11.5px;
+          font-size: calc(15px * var(--fi-scale, 1));
           font-weight: 900;
           text-transform: uppercase;
-          letter-spacing: 0.08em;
+          letter-spacing: 0.06em;
           color: #333333;
         }
         .bento-split-chip {
@@ -913,23 +920,23 @@ const CARD_STYLES = `
           gap: 6px;
           background: #000000;
           color: #ffffff;
-          padding: 5px 9px;
+          padding: 6px 10px;
           border-radius: 7px;
-          font-size: 16px;
+          font-size: calc(21px * var(--fi-scale, 1));
           font-weight: 800;
         }
         .bento-split-chip-left {
           display: inline-flex;
           align-items: center;
-          gap: 6px;
+          gap: 7px;
           min-width: 0;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
         .bento-split-chip-loc {
-          font-size: 13px;
-          opacity: 0.88;
+          font-size: calc(17px * var(--fi-scale, 1));
+          opacity: 0.9;
           flex-shrink: 0;
         }
         .bento-holiday-col {
@@ -942,24 +949,24 @@ const CARD_STYLES = `
           justify-content: center;
           padding: 18px;
           text-align: center;
-          gap: 10px;
+          gap: 12px;
         }
         .bento-holiday-kicker {
-          font-size: 13px;
+          font-size: calc(17px * var(--fi-scale, 1));
           font-weight: 900;
           letter-spacing: 0.14em;
           text-transform: uppercase;
           background: #000000;
           color: #ffffff;
-          padding: 4px 12px;
+          padding: 5px 14px;
           border-radius: 9999px;
         }
         .bento-holiday-box {
           background: #ffffff;
           border: 2px solid #000000;
           border-radius: 8px;
-          padding: 10px 14px;
-          font-size: 20px;
+          padding: 12px 16px;
+          font-size: calc(26px * var(--fi-scale, 1));
           font-weight: 900;
           line-height: 1.25;
         }
@@ -1154,13 +1161,18 @@ const CARD_STYLES = `
           .bento-root { padding: 10px 12px; gap: 8px; }
           .bento-top { gap: 8px; }
           .bento-tile { padding: 10px 12px; border-radius: 10px; }
+          .bento-kicker { font-size: 10px; }
           .bento-id-name { font-size: 24px; }
           .bento-id-class { font-size: 14px; padding: 2px 8px; }
           .bento-id-meta { font-size: 12px; }
+          .bento-id-meta .ico, .bento-id-meta .ico svg { width: 14px !important; height: 14px !important; }
+          .bento-end-day { font-size: 10px; }
           .bento-end-val { font-size: 13px; }
           .bento-pack-chip { font-size: 12px; padding: 3px 8px; }
+          .bento-pack-chip .ico, .bento-pack-chip .ico svg { width: 13px !important; height: 13px !important; }
           .bento-grid-head, .bento-grid-body { grid-template-columns: 68px repeat(5, 1fr); }
           .bento-gh-cell { font-size: 14px; padding: 6px 8px; }
+          .bento-gh-corner { font-size: 11px; }
           .bento-p-num { font-size: 10px; }
           .bento-p-time { font-size: 12px; }
           .bento-day-col { padding: 4px; gap: 4px; }
@@ -1168,7 +1180,13 @@ const CARD_STYLES = `
           .bento-slot-time { font-size: 10px; }
           .bento-slot-room { font-size: 10px; padding: 1px 4px; }
           .bento-slot-main { font-size: 14px; gap: 5px; }
+          .bento-slot-main .ico, .bento-slot-main .ico svg { width: 15px !important; height: 15px !important; }
+          .bento-slot-sub { font-size: 10px; }
+          .bento-split-head { font-size: 10px; }
           .bento-split-chip { font-size: 11px; padding: 3px 6px; }
+          .bento-split-chip .ico, .bento-split-chip .ico svg { width: 12px !important; height: 12px !important; }
+          .bento-split-chip-loc { font-size: 10px; }
+          .bento-holiday-kicker { font-size: 10px; }
           .bento-holiday-box { font-size: 13px; padding: 6px 8px; }
         }
 
@@ -1221,6 +1239,10 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
       pack_list_empty: config.pack_list_empty || "Standard skoletaske hele ugen",
       merge_consecutive: config.merge_consecutive !== false,
       full_height: config.full_height !== false,
+      font_scale:
+        Number.isFinite(Number(config.font_scale)) && Number(config.font_scale) > 0
+          ? Math.min(2, Math.max(0.5, Number(config.font_scale)))
+          : 1,
       subjects: config.subjects || null,
       highlight_subjects: config.highlight_subjects ?? null,
       pack_list: config.pack_list || null,
@@ -1276,6 +1298,9 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
       ? `<div class="bento-id-class">${escapeHtml(classOrGroup)}</div>`
       : "";
 
+    const scale = this._config.font_scale || 1;
+    const iconSize = (base) => Math.max(10, Math.round(base * scale));
+
     const metaLeft =
       this._config.show_updated && attrs.last_success
         ? `Opd. ${escapeHtml(formatUpdated(attrs.last_success))}`
@@ -1285,7 +1310,7 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
       const batState = this._hass?.states?.[this._config.battery_entity]?.state;
       const batNum = Number(batState);
       if (Number.isFinite(batNum)) {
-        metaRight = `<span style="display:inline-flex;align-items:center;gap:5px;">${svgIcon("battery", 18)} ${Math.round(batNum)}%</span>`;
+        metaRight = `<span style="display:inline-flex;align-items:center;gap:6px;">${svgIcon("battery", iconSize(24))} ${Math.round(batNum)}%</span>`;
       }
     }
 
@@ -1314,12 +1339,12 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
       const packChips =
         gearList
           .map((g) => {
-            const iconHtml = this._config.show_icons ? svgIcon(g.icon, 16) : "";
+            const iconHtml = this._config.show_icons ? svgIcon(g.icon, iconSize(22)) : "";
             const daysSuffix = g.days.length > 0 ? ` (${escapeHtml(g.days.join(", "))})` : "";
             return `<div class="bento-pack-chip">${iconHtml}<span>${escapeHtml(g.gear)}${daysSuffix}</span></div>`;
           })
           .join("") ||
-        `<div class="bento-pack-chip">${this._config.show_icons ? svgIcon("bag", 16) : ""}<span>${escapeHtml(this._config.pack_list_empty)}</span></div>`;
+        `<div class="bento-pack-chip">${this._config.show_icons ? svgIcon("bag", iconSize(22)) : ""}<span>${escapeHtml(this._config.pack_list_empty)}</span></div>`;
 
       packTileHtml = `
         <div class="bento-tile">
@@ -1387,7 +1412,7 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
                 this._config.show_location && ev.location && (special || info.invert)
                   ? `<span class="bento-slot-room">${escapeHtml(ev.location)}</span>`
                   : "";
-              const iconHtml = this._config.show_icons ? svgIcon(info.icon, 21) : "";
+              const iconHtml = this._config.show_icons ? svgIcon(info.icon, iconSize(28)) : "";
               const subHtml = ev.substitution
                 ? `<div class="bento-slot-sub">${escapeHtml(ev.substitution)}</div>`
                 : info.isActivity && ev.description
@@ -1407,7 +1432,7 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
               const chips = grp.items
                 .map((ev) => {
                   const info = getSubjectInfo(ev, this._subjectRegistry);
-                  const iconHtml = this._config.show_icons ? svgIcon(info.icon, 15) : "";
+                  const iconHtml = this._config.show_icons ? svgIcon(info.icon, iconSize(20)) : "";
                   const locHtml =
                     this._config.show_location && ev.location
                       ? `<span class="bento-split-chip-loc">${escapeHtml(ev.location)}</span>`
@@ -1462,7 +1487,7 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
 
         <div class="bento-grid-wrap">
           <div class="bento-grid-head">
-            <div class="bento-gh-cell" style="justify-content:center;font-size:15px;color:#555;">LEKTION</div>
+            <div class="bento-gh-cell bento-gh-corner">LEKTION</div>
             ${gridHeadCells}
           </div>
           <div class="bento-grid-body">
@@ -1645,7 +1670,7 @@ class ForaeldreIntraScheduleCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         ${CARD_STYLES}
-        :host { ${hostHeightStyle} }
+        :host { ${hostHeightStyle} --fi-scale: ${this._config.font_scale}; }
       </style>
       ${bentoHtml}
     `;
