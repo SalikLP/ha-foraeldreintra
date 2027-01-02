@@ -16,6 +16,10 @@ DEFAULT_SHOW_HOMEWORK_SENSORS = True
 OPT_ADD_HOMEWORK_MARKDOWN = "add_homework_markdown"
 DEFAULT_ADD_HOMEWORK_MARKDOWN = False
 
+# Skema / kalender
+OPT_SHOW_CALENDAR_SENSORS = "show_calendar_sensors"
+DEFAULT_SHOW_CALENDAR_SENSORS = True
+
 # Ugeplan - sensorer
 OPT_SHOW_WEEKPLAN_SENSORS = "show_weekplan_sensors"
 DEFAULT_SHOW_WEEKPLAN_SENSORS = True

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta
+import json
 import logging
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlparse, urlsplit, urlunsplit
 
 from aiohttp import ClientError, ClientSession
 from bs4 import BeautifulSoup
@@ -13,9 +15,11 @@ from yarl import URL
 from .api_parser import (
     _clean_child_name,
     _dk_date_to_iso,
+    _extract_calendar_event_sources,
     _extract_diary_id,
     _extract_latest_weekplan_from_list,
     _merge_homework_days,
+    _parse_calendar_events,
     _parse_homework_days,
     _parse_homework_notes,
     _parse_weekplan_page,
@@ -445,6 +449,128 @@ class ForaldreIntraClient:
             "title": latest["title"],
             "url": full_url,
         }
+
+    async def get_calendar_events_for_children(
+        self,
+        children: list[Child],
+        *,
+        now: datetime | None = None,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Henter skema- og kalenderbegivenheder (2 uger frem fra denne uges mandag) pr. barn."""
+        ref = now if now is not None else datetime.now().astimezone()
+        if ref.tzinfo is None:
+            ref = ref.astimezone()
+
+        monday = (ref - timedelta(days=ref.weekday())).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+        # Dækker denne uge (man-søn) + næste uge (man-søn) med 1 dags margin
+        window_end = monday + timedelta(days=15)
+        start_ts = int(monday.timestamp())
+        end_ts = int(window_end.timestamp())
+
+        result: dict[str, list[dict[str, Any]]] = {}
+        for child in children:
+            child_key = _decode_display_value(child.name) or child.name
+            try:
+                events = await self._get_calendar_events_for_child(
+                    child, start_ts, end_ts
+                )
+                result[child_key] = events
+            except ForaldreIntraAuthError:
+                raise
+            except (
+                ForaldreIntraError,
+                ClientError,
+                asyncio.TimeoutError,
+            ) as err:
+                _LOGGER.warning(
+                    "Kunne ikke hente kalender/skema for %s: %s", child_key, err
+                )
+                result[child_key] = []
+
+        return result
+
+    async def _get_calendar_events_for_child(
+        self,
+        child: Child,
+        start_ts: int,
+        end_ts: int,
+    ) -> list[dict[str, Any]]:
+        cal_url = f"{self._base_url}/parent/{child.id}/{child.name}/calendar/myCalendar"
+        cal_html = await self._get_text(cal_url)
+        sources, dep_ids = _extract_calendar_event_sources(cal_html)
+        if not sources:
+            return []
+
+        dep_json = json.dumps(dep_ids, separators=(",", ":"))
+
+        async def _fetch_source(src: dict[str, str]) -> list[dict[str, Any]]:
+            full_url = urljoin(f"{self._base_url}/", src["url"])
+            parts = urlsplit(full_url)
+            query = dict(parse_qsl(parts.query, keep_blank_values=True))
+            query["departmentIds"] = dep_json
+            query["start"] = str(start_ts)
+            query["end"] = str(end_ts)
+            req_url = urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+            )
+            try:
+                text = await self._get_text(req_url)
+                raw = json.loads(text)
+            except ForaldreIntraAuthError:
+                raise
+            except (
+                ForaldreIntraError,
+                ClientError,
+                asyncio.TimeoutError,
+                ValueError,
+            ) as err:
+                _LOGGER.warning(
+                    "Kunne ikke hente kalenderkilde %s (%s): %s",
+                    src.get("name"),
+                    req_url,
+                    err,
+                )
+                return []
+            return _parse_calendar_events(raw, source_name=src.get("name", ""))
+
+        batches = await asyncio.gather(
+            *(_fetch_source(src) for src in sources),
+            return_exceptions=True,
+        )
+
+        events: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for src, batch in zip(sources, batches):
+            if isinstance(batch, ForaldreIntraAuthError):
+                raise batch
+            if isinstance(batch, BaseException):
+                if not isinstance(batch, Exception):
+                    raise batch
+                _LOGGER.warning(
+                    "Kunne ikke hente kalenderkilde %s: %s",
+                    src.get("name"),
+                    batch,
+                )
+                continue
+            for ev in batch:
+                ev_id = ev.get("id") or ""
+                if ev_id:
+                    if ev_id in seen_ids:
+                        continue
+                    seen_ids.add(ev_id)
+                events.append(ev)
+
+        events.sort(
+            key=lambda e: (
+                e.get("date") or "",
+                0 if e.get("all_day") else 1,
+                e.get("start") or "",
+                e.get("summary") or "",
+            )
+        )
+        return events
 
     async def _get_home_html_and_url(self) -> tuple[str, str]:
         if self._home_html and self._home_url:

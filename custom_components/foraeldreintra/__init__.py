@@ -59,6 +59,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         prefixes = [
             f"{entry.entry_id}_homework_",
+            f"{entry.entry_id}_calendar_",
             f"{entry.entry_id}_weekplan_",
             f"{entry.entry_id}_weekplan_general_",
             f"{entry.entry_id}_weekplan_focus_",

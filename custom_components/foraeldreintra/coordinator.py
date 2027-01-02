@@ -121,6 +121,10 @@ class ForaldreIntraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if children else HomeworkResult(items=[], days={})
         )
         weeklyplans = await self.client.get_weekplans_for_children(children) if children else {}
+        calendar_events = (
+            await self.client.get_calendar_events_for_children(children)
+            if children else {}
+        )
 
         return {
             "children": [{"id": c.id, "name": c.name} for c in children],
@@ -128,6 +132,7 @@ class ForaldreIntraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "days": homework.days,
             "days_complete": homework.complete,
             "weeklyplans": weeklyplans,
+            "calendar_events": calendar_events,
         }
 
     def _is_valid_result(self, data: dict[str, Any] | None) -> bool:
@@ -137,14 +142,16 @@ class ForaldreIntraCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         children = data.get("children") or []
         weeklyplans = data.get("weeklyplans") or {}
         items = data.get("items") or []
+        calendar_events = data.get("calendar_events") or {}
 
         # Hvis vi slet ikke har børn, er resultatet ikke brugbart
         if not children:
             return False
 
-        # Hvis der er børn men både ugeplaner og lektier er helt tomme,
+        # Hvis der er børn men både ugeplaner, lektier og kalender er helt tomme,
         # er det ofte tegn på udløbet session / fejlsvar snarere end reel "ingen data".
-        if not weeklyplans and not items:
+        has_calendar = any(bool(v) for v in calendar_events.values()) if isinstance(calendar_events, dict) else False
+        if not weeklyplans and not items and not has_calendar:
             return False
 
         return True

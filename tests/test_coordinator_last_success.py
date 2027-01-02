@@ -31,6 +31,9 @@ class _FakeClient:
     async def get_weekplans_for_children(self, children):
         return {}
 
+    async def get_calendar_events_for_children(self, children):
+        return {}
+
 
 def _make_coordinator():
     entry = MagicMock(data={"username": "u", "password": "p", "school_url": "https://x"})

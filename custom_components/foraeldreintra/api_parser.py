@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date as date_type, timedelta
 import html
 import json
 import re
@@ -503,3 +504,163 @@ def _dk_date_to_iso(date_str: str | None) -> str | None:
         return date_str
 
     return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+_CALENDAR_EVENT_TYPE_MAP: dict[int, str] = {
+    0: "activity",
+    1: "lessons",
+    6: "school",
+    7: "sfo",
+}
+
+_ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+_ISO_TIME_RE = re.compile(r"T(\d{2}:\d{2})")
+
+
+def _extract_calendar_event_sources(
+    html_text: str,
+) -> tuple[list[dict[str, str]], list[str]]:
+    """Udtrækker FullCalendar EventSources og departmentIds fra /calendar/myCalendar."""
+    sources: list[dict[str, str]] = []
+    department_ids: list[str] = ["0"]
+
+    if not html_text:
+        return sources, department_ids
+
+    marker = "NewSkoleIntra.Calendar.Init("
+    idx = html_text.find(marker)
+    if idx != -1:
+        json_start = idx + len(marker)
+        while json_start < len(html_text) and html_text[json_start].isspace():
+            json_start += 1
+        try:
+            init_data, _ = json.JSONDecoder().raw_decode(html_text, json_start)
+            if isinstance(init_data, dict):
+                cal_model = init_data.get("CalendarModel") or {}
+                for src in cal_model.get("EventSources") or []:
+                    if not isinstance(src, dict):
+                        continue
+                    url = (src.get("Url") or "").strip()
+                    if not url:
+                        continue
+                    sources.append(
+                        {
+                            "name": (src.get("Name") or "").strip(),
+                            "url": url,
+                        }
+                    )
+        except (ValueError, TypeError):
+            pass
+
+    soup = BeautifulSoup(html_text, "html.parser")
+    filter_el = soup.select_one("#sk-filterpane")
+    if filter_el:
+        raw_filter = (
+            filter_el.get("data-clientlogic-settings-calendarfilter")
+            or filter_el.get("data-clientlogic-settings-CalendarFilter")
+            or ""
+        )
+        if raw_filter:
+            try:
+                filter_data = json.loads(html.unescape(raw_filter))
+                dep_ids = (
+                    (filter_data.get("CalendarFilterClientLogicModel") or {}).get("DepId")
+                )
+                if isinstance(dep_ids, list) and dep_ids:
+                    department_ids = [str(d) for d in dep_ids]
+            except (ValueError, TypeError):
+                pass
+
+    return sources, department_ids
+
+
+def _format_event_location(raw_location: Any) -> str:
+    if isinstance(raw_location, list):
+        parts = [_clean_text(str(item)) for item in raw_location if item is not None]
+        return ", ".join(p for p in parts if p)
+    if isinstance(raw_location, str):
+        return _clean_text(raw_location)
+    return ""
+
+
+def _parse_calendar_events(
+    raw_events: Any,
+    source_name: str = "",
+) -> list[dict[str, Any]]:
+    """Normaliserer FullCalendar JSON-events fra SkoleIntra calendareventsource."""
+    if not isinstance(raw_events, list):
+        return []
+
+    parsed: list[dict[str, Any]] = []
+    source_fallback = (source_name or "").strip().lower()
+
+    for ev in raw_events:
+        if not isinstance(ev, dict):
+            continue
+
+        start_raw = str(ev.get("start") or "").strip()
+        end_raw = str(ev.get("end") or "").strip()
+        start_date_m = _ISO_DATE_RE.match(start_raw)
+        if not start_date_m:
+            continue
+
+        start_date = start_date_m.group(1)
+        all_day = bool(ev.get("allDay", False))
+
+        end_date_m = _ISO_DATE_RE.match(end_raw)
+        end_date = end_date_m.group(1) if end_date_m else start_date
+
+        if all_day:
+            start_time = "00:00"
+            end_time = "23:59"
+            # FullCalendar sender ofte eksklusiv midnat som slutdato for heldagsbegivenheder
+            if end_date > start_date and (
+                "T00:00:00" in end_raw or "T" not in end_raw
+            ):
+                try:
+                    inclusive_end = date_type.fromisoformat(end_date) - timedelta(days=1)
+                    if inclusive_end.isoformat() >= start_date:
+                        end_date = inclusive_end.isoformat()
+                except ValueError:
+                    pass
+        else:
+            start_time_m = _ISO_TIME_RE.search(start_raw)
+            end_time_m = _ISO_TIME_RE.search(end_raw)
+            start_time = start_time_m.group(1) if start_time_m else "00:00"
+            end_time = end_time_m.group(1) if end_time_m else start_time
+
+        title = _clean_text(str(ev.get("title") or ev.get("lessonName") or ""))
+        substitution = _clean_text(str(ev.get("substitutionExtraTitle") or ""))
+        description = _html_to_text(str(ev.get("description") or ""))
+        location = _format_event_location(ev.get("location"))
+
+        ev_type = ev.get("type")
+        source = (
+            _CALENDAR_EVENT_TYPE_MAP.get(ev_type, source_fallback)
+            if isinstance(ev_type, int)
+            else source_fallback
+        ) or "other"
+
+        item: dict[str, Any] = {
+            "id": str(ev.get("id") or ""),
+            "summary": title,
+            "date": start_date,
+            "end_date": end_date,
+            "start": start_time,
+            "end": end_time,
+            "all_day": all_day,
+            "source": source,
+        }
+        if location:
+            item["location"] = location
+        if description:
+            item["description"] = description
+        if substitution:
+            item["substitution"] = substitution
+        class_name = _clean_text(str(ev.get("lessonClassName") or ""))
+        if class_name:
+            item["class_name"] = class_name
+
+        parsed.append(item)
+
+    return parsed

@@ -16,6 +16,7 @@ from .const import (
     DEFAULT_INCLUDE_WEEKPLAN_FOCUS,
     DEFAULT_INCLUDE_WEEKPLAN_GENERAL,
     DEFAULT_INCLUDE_WEEKPLAN_SCHEDULE,
+    DEFAULT_SHOW_CALENDAR_SENSORS,
     DEFAULT_SHOW_HOMEWORK_SENSORS,
     DEFAULT_SHOW_WEEKPLAN_FOCUS_SENSORS,
     DEFAULT_SHOW_WEEKPLAN_GENERAL_SENSORS,
@@ -30,6 +31,7 @@ from .const import (
     OPT_INCLUDE_WEEKPLAN_GENERAL,
     OPT_INCLUDE_WEEKPLAN_SCHEDULE,
     OPT_SELECTED_CHILDREN,
+    OPT_SHOW_CALENDAR_SENSORS,
     OPT_SHOW_HOMEWORK_SENSORS,
     OPT_SHOW_WEEKPLAN_FOCUS_SENSORS,
     OPT_SHOW_WEEKPLAN_GENERAL_SENSORS,
@@ -263,6 +265,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = []
 
     show_homework = bool(entry.options.get(OPT_SHOW_HOMEWORK_SENSORS, DEFAULT_SHOW_HOMEWORK_SENSORS))
+    show_calendar = bool(entry.options.get(OPT_SHOW_CALENDAR_SENSORS, DEFAULT_SHOW_CALENDAR_SENSORS))
     show_weekplan = bool(entry.options.get(OPT_SHOW_WEEKPLAN_SENSORS, DEFAULT_SHOW_WEEKPLAN_SENSORS))
     show_weekplan_general_sensors = bool(
         entry.options.get(OPT_SHOW_WEEKPLAN_GENERAL_SENSORS, DEFAULT_SHOW_WEEKPLAN_GENERAL_SENSORS)
@@ -283,6 +286,9 @@ async def async_setup_entry(
 
         if show_homework:
             entities.append(ForaeldreIntraChildHomeworkSensor(hass, coordinator, entry, child_name))
+
+        if show_calendar:
+            entities.append(ForaeldreIntraChildCalendarSensor(coordinator, entry, child_name))
 
         if show_weekplan:
             entities.append(ForaeldreIntraChildWeekplanSensor(coordinator, entry, child_name))
@@ -318,6 +324,15 @@ class ForaeldreIntraBaseSensor(CoordinatorEntity[ForaldreIntraCoordinator], Sens
         merged = dict(STANDARD_SUBJECT_ALIASES)
         merged.update(user_aliases)
         return merged
+
+    def _get_child_weekplan(self, child: str) -> dict[str, Any]:
+        weeklyplans = (self.coordinator.data or {}).get("weeklyplans") or {}
+        if not isinstance(weeklyplans, dict):
+            return {}
+        for name, plan in weeklyplans.items():
+            if (_decode_display_value(name) or "") == child:
+                return _decode_weekplan(plan or {})
+        return {}
 
 
 class ForaeldreIntraAllHomeworkSensor(ForaeldreIntraBaseSensor):
@@ -400,11 +415,7 @@ class ForaeldreIntraChildWeekplanSensor(ForaeldreIntraBaseSensor):
         self._attr_unique_id = f"{entry.entry_id}_weekplan_{slugify(self._child)}"
 
     def _get_plan(self) -> dict[str, Any]:
-        weeklyplans = {
-            _decode_display_value(name) or "": _decode_weekplan(plan or {})
-            for name, plan in ((self.coordinator.data or {}).get("weeklyplans", {}) or {}).items()
-        }
-        return weeklyplans.get(self._child, {})
+        return self._get_child_weekplan(self._child)
 
     @property
     def native_value(self) -> str:
@@ -473,11 +484,7 @@ class ForaeldreIntraChildWeekplanGeneralSensor(ForaeldreIntraBaseSensor):
         self._attr_unique_id = f"{entry.entry_id}_weekplan_general_{slugify(self._child)}"
 
     def _get_raw_plan(self) -> dict[str, Any]:
-        weeklyplans = {
-            _decode_display_value(name) or "": _decode_weekplan(plan or {})
-            for name, plan in ((self.coordinator.data or {}).get("weeklyplans", {}) or {}).items()
-        }
-        return dict(weeklyplans.get(self._child, {}) or {})
+        return self._get_child_weekplan(self._child)
 
     @property
     def native_value(self) -> str:
@@ -526,11 +533,7 @@ class ForaeldreIntraChildWeekplanFocusSensor(ForaeldreIntraBaseSensor):
         self._attr_unique_id = f"{entry.entry_id}_weekplan_focus_{slugify(self._child)}"
 
     def _get_raw_plan(self) -> dict[str, Any]:
-        weeklyplans = {
-            _decode_display_value(name) or "": _decode_weekplan(plan or {})
-            for name, plan in ((self.coordinator.data or {}).get("weeklyplans", {}) or {}).items()
-        }
-        return dict(weeklyplans.get(self._child, {}) or {})
+        return self._get_child_weekplan(self._child)
 
     @property
     def native_value(self) -> str:
@@ -579,11 +582,7 @@ class ForaeldreIntraChildWeekplanScheduleSensor(ForaeldreIntraBaseSensor):
         self._attr_unique_id = f"{entry.entry_id}_weekplan_schedule_{slugify(self._child)}"
 
     def _get_raw_plan(self) -> dict[str, Any]:
-        weeklyplans = {
-            _decode_display_value(name) or "": _decode_weekplan(plan or {})
-            for name, plan in ((self.coordinator.data or {}).get("weeklyplans", {}) or {}).items()
-        }
-        return dict(weeklyplans.get(self._child, {}) or {})
+        return self._get_child_weekplan(self._child)
 
     @property
     def native_value(self) -> str:
@@ -620,3 +619,48 @@ class ForaeldreIntraChildWeekplanScheduleSensor(ForaeldreIntraBaseSensor):
             )
 
         return attrs
+
+
+class ForaeldreIntraChildCalendarSensor(ForaeldreIntraBaseSensor):
+    _attr_icon = "mdi:calendar-week"
+    # `events` kan overstige recorderens 16 KB-grænse for attributter.
+    _unrecorded_attributes = frozenset({"events"})
+
+    def __init__(
+        self,
+        coordinator: ForaldreIntraCoordinator,
+        entry: ConfigEntry,
+        child_name: str,
+    ) -> None:
+        super().__init__(coordinator, entry)
+        self._child = _decode_display_value(child_name) or ""
+        self._attr_name = f"ForældreIntra skema ({self._child})"
+        self._attr_unique_id = f"{entry.entry_id}_calendar_{slugify(self._child)}"
+
+    def _get_events(self) -> list[dict[str, Any]]:
+        cal_map = (self.coordinator.data or {}).get("calendar_events") or {}
+        if not isinstance(cal_map, dict):
+            return []
+        events = cal_map.get(self._child)
+        return events if isinstance(events, list) else []
+
+    def _get_class_or_group(self, events: list[dict[str, Any]]) -> str:
+        for ev in events:
+            if isinstance(ev, dict) and ev.get("class_name"):
+                return _decode_display_value(str(ev["class_name"])) or ""
+        plan = self._get_child_weekplan(self._child)
+        return _decode_display_value(plan.get("class_or_group")) or ""
+
+    @property
+    def native_value(self) -> int:
+        return len(self._get_events())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        events = self._get_events()
+        return {
+            "barn": self._child,
+            "class_or_group": self._get_class_or_group(events),
+            "events": events,
+            "last_success": (self.coordinator.data or {}).get("last_success"),
+        }

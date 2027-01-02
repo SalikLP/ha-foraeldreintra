@@ -33,6 +33,20 @@ class _UpdateFailed(Exception):
     pass
 
 
+class _CoordinatorEntity:
+    """Minimal stand-in for CoordinatorEntity."""
+
+    def __class_getitem__(cls, item):
+        return cls
+
+    def __init__(self, coordinator):
+        self.coordinator = coordinator
+
+
+class _SensorEntity:
+    """Minimal stand-in for SensorEntity."""
+
+
 class _Store:
     """Minimal stand-in for homeassistant.helpers.storage.Store."""
 
@@ -49,6 +63,13 @@ class _Store:
 _update_coordinator_mod = MagicMock()
 _update_coordinator_mod.DataUpdateCoordinator = _DataUpdateCoordinator
 _update_coordinator_mod.UpdateFailed = _UpdateFailed
+_update_coordinator_mod.CoordinatorEntity = _CoordinatorEntity
+
+_sensor_mod = MagicMock()
+_sensor_mod.SensorEntity = _SensorEntity
+
+_util_mod = MagicMock()
+_util_mod.slugify = lambda value: str(value).lower().replace(" ", "_")
 
 _storage_mod = MagicMock()
 _storage_mod.Store = _Store
@@ -63,13 +84,15 @@ sys.modules.update({
     "homeassistant": MagicMock(),
     "homeassistant.components": MagicMock(),
     "homeassistant.components.http": MagicMock(),
+    "homeassistant.components.sensor": _sensor_mod,
     "homeassistant.config_entries": MagicMock(),
     "homeassistant.core": MagicMock(),
     "homeassistant.helpers": _helpers_mod,
     "homeassistant.helpers.aiohttp_client": MagicMock(),
     "homeassistant.helpers.config_validation": _cv_mod,
+    "homeassistant.helpers.entity_platform": MagicMock(),
     "homeassistant.helpers.entity_registry": MagicMock(),
     "homeassistant.helpers.storage": _storage_mod,
     "homeassistant.helpers.update_coordinator": _update_coordinator_mod,
-    "homeassistant.util": MagicMock(),
+    "homeassistant.util": _util_mod,
 })
